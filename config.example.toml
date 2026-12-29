@@ -1,0 +1,91 @@
+# tg-bot-forward 配置示例
+# 复制成 config.toml 后按注释填写：cp config.example.toml config.toml
+# 改完直接 docker restart tg-forward 生效（改代码需要 docker compose up -d --build）
+# 语法或字段写错时，程序启动会报出具体字段路径并退出，不会带着错配置运行。
+
+[run]
+log_level = "INFO"
+retry_max = 3            # 普通失败重试次数（指数退避 2s/4s/8s）
+floodwait_cap = 300      # 被 Telegram 限流时最多等多少秒，超过则放弃并进重试队列
+data_dir = "data"        # 状态库、会话文件、临时下载目录、运行锁
+
+[telegram]
+session = "data/session" # 对应 data/session.session
+# api_id / api_hash 不写在这里，从 .env 的 TG_API_ID / TG_API_HASH 读
+
+[notify]
+enabled = false          # 需要通知时改成 true，并填好 chat_id
+chat_id = 0              # 收通知的 chat：你的账号 ID（正整数）或小群 ID（-100 开头）
+on_start = false         # 容器启动时是否发一条「已启动」；异常通知始终保留
+quiet_hours = ["23:00", "08:00"]   # 这段时间内不发通知
+
+# ---------------- 签到 ----------------
+# 每天在时间窗内随机一个时刻，向清单里的每个 bot 发一条命令。
+[checkin]
+enabled = false
+window_start = "01:00"
+window_end = "02:00"
+targets = [
+  # { bot = "@example_bot", command = "/checkin" },
+  # { bot = -1001234567890, command = "/sign" },
+]
+
+# ---------------- 转发 ----------------
+# 文本规则和文件规则互不干扰：文本走正则，文件走文件名。
+# 源和目标写法：频道/超级群用 -100 开头的整数，普通群用负整数（无 -100 前缀），
+# 公开频道/群也可以写 @username。
+#
+# 文件规则的条件：命中任意一个 [[forward.file_rules.match]] 组即算命中。
+#   filename_include  文件名必须包含的词（全部命中，不区分大小写；空 = 不限）
+#   filename_suffix   文件名必须以此结尾（任一命中；空 = 不限）
+#   filename_exclude  文件名里出现任一词就跳过（不区分大小写；空 = 不排除）
+#   senders           只认这些发送者（ID 或 @username）；空 = 不限
+#   mode = "copy"    下载再上传，不显示来源；文字作为文件说明（上限 1024 字，超了只发文件）
+#   mode = "forward" Telegram 原生转发，带「转发自」；文字原样保留，不受字数限制
+
+[[forward.file_rules]]
+name = "example-file-rule"
+source = "@your_source_channel"
+targets = ["-1001234567890"]
+mode = "copy"
+  [[forward.file_rules.match]]
+  filename_include = ["YourApp"]
+  filename_suffix = ["apk"]
+  filename_exclude = ["log"]      # 一次发多个包时，用排除词挑出想要的那个
+
+# 多个条件组：命中任意一组即算命中（例如「说明文件」或「安装包」都要）
+# [[forward.file_rules]]
+# name = "example-multi-match"
+# source = -1001234567890
+# targets = ["@your_target_bot"]
+# mode = "forward"
+#   [[forward.file_rules.match]]
+#   filename_include = ["README.md"]
+#   [[forward.file_rules.match]]
+#   filename_include = ["app", "android"]
+#   filename_exclude = ["mini", "nano"]
+#   [[forward.file_rules.match]]
+#   filename_include = ["app", "windows"]
+
+# 文本规则：正则命中（部分匹配）或 exact 完全匹配，就整条转发
+#   incoming_only = true  只转别人发来的消息，自己发的不转
+[[forward.text_rules]]
+name = "example-text-rule"
+source = "@your_source_chat"
+targets = ["@your_target_bot"]
+mode = "copy"
+incoming_only = true
+regex = [
+  'magnet:\?xt=urn:btih:[0-9a-f]{16,40}\S*',            # 磁链
+  'ed2k://\|file\|[^|]+\|\d+\|[0-9a-f]{32}\|/?',        # ED2K
+]
+exact = ["/some_command"]     # 整条消息（去掉首尾空白后）完全等于它才转
+
+# ---------------- 删除规则 ----------------
+# 群里「指定用户 + 命中关键词」就删；管理员发言默认豁免。
+[[delete.groups]]
+chat = -1001234567890
+exempt_admins = true
+  [[delete.groups.rules]]
+  user_ids = ["@some_user"]     # 可以写 @username，也可以写数字 ID
+  keywords = ["关键词一", "关键词二"]

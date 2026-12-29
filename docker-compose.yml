@@ -1,0 +1,15 @@
+services:
+  tg-forward:
+    build: .
+    container_name: tg-forward
+    restart: always
+    env_file: .env
+    volumes:
+      - ./config.toml:/app/config.toml:ro
+      - ./data:/app/data
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    command: ["python", "main.py"]

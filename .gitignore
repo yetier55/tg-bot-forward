@@ -1,0 +1,19 @@
+# 凭据与真实配置
+.env
+config.toml
+
+# 运行数据（会话、状态库、运行锁、临时文件）
+data/
+*.session
+*.session-journal
+*.db
+
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# 编辑器与系统
+.vscode/
+.idea/
+.DS_Store
