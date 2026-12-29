@@ -7,8 +7,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
+import time
 from dataclasses import dataclass
 
 from telethon.tl.types import DocumentAttributeFilename
@@ -187,6 +189,9 @@ class Forwarder:
         self.state = state
         self.notifier = notifier
         self._text_res = [(r, [re.compile(p, re.I | re.S) for p in r.regex]) for r in cfg.text_rules]
+        # 全局发送限速：所有发送排队串行，相邻两次至少间隔 cfg.send_interval 秒
+        self._send_lock = asyncio.Lock()
+        self._last_send_end = 0.0
 
     # ---------- 匹配 ----------
     def match_file_rules(self, chat_id, username, filename, sender_id=None, sender_username=None):
@@ -209,6 +214,20 @@ class Forwarder:
 
     # ---------- 发送 ----------
     async def _send_to(self, rule, att: Attachment, target):
+        """串行发送：拿到全局锁 → 等满最小间隔 → 发送 → 记录结束时间。"""
+        async with self._send_lock:
+            interval = getattr(self.cfg, "send_interval", 0.0) or 0.0
+            if interval > 0:
+                wait = self._last_send_end + interval - time.monotonic()
+                if wait > 0:
+                    log.info("[发送限速] 排队等待 %.1fs", wait)
+                    await asyncio.sleep(wait)
+            try:
+                await self._send_now(rule, att, target)
+            finally:
+                self._last_send_end = time.monotonic()
+
+    async def _send_now(self, rule, att: Attachment, target):
         what = f"转发[{rule.name}] -> {target}"
         if rule.mode == "forward":
             await call(lambda: self.client.forward_messages(target, att.message), what=what,

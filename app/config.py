@@ -106,6 +106,7 @@ class Config:
     log_level: str
     retry_max: int
     floodwait_cap: int
+    send_interval: float
     data_dir: Path
     # telegram
     api_id: int
@@ -138,6 +139,7 @@ def load(path: Path = CONFIG_PATH) -> Config:
     log_level = _get(run, "log_level", str, "run", default="INFO", required=False).upper()
     retry_max = _get(run, "retry_max", int, "run", default=3, required=False)
     floodwait_cap = _get(run, "floodwait_cap", int, "run", default=300, required=False)
+    send_interval = _get(run, "send_interval", float, "run", default=0.0, required=False)
     data_dir = Path(_get(run, "data_dir", str, "run", default="data", required=False))
 
     tg = raw.get("telegram", {})
@@ -252,7 +254,8 @@ def load(path: Path = CONFIG_PATH) -> Config:
         )
 
     return Config(
-        log_level=log_level, retry_max=retry_max, floodwait_cap=floodwait_cap, data_dir=data_dir,
+        log_level=log_level, retry_max=retry_max, floodwait_cap=floodwait_cap,
+        send_interval=send_interval, data_dir=data_dir,
         api_id=api_id, api_hash=api_hash, session_path=session_path,
         notify_enabled=notify_enabled, notify_bot_token=notify_bot_token,
         notify_chat_id=notify_chat_id, notify_quiet=notify_quiet, notify_on_start=notify_on_start,

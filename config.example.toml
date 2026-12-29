@@ -7,6 +7,7 @@
 log_level = "INFO"
 retry_max = 3            # 普通失败重试次数（指数退避 2s/4s/8s）
 floodwait_cap = 300      # 被 Telegram 限流时最多等多少秒，超过则放弃并进重试队列
+send_interval = 2.0      # 相邻两次发送的最小间隔（秒）；所有发送排队串行，0 = 不限速
 data_dir = "data"        # 状态库、会话文件、临时下载目录、运行锁
 
 [telegram]
