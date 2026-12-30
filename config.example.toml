@@ -41,7 +41,7 @@ targets = [
 #   filename_suffix   文件名必须以此结尾（任一命中；空 = 不限）
 #   filename_exclude  文件名里出现任一词就跳过（不区分大小写；空 = 不排除）
 #   senders           只认这些发送者（ID 或 @username）；空 = 不限
-#   mode = "copy"    下载再上传，不显示来源；文字作为文件说明（上限 1024 字，超了只发文件）
+#   mode = "copy"    下载再上传，不显示来源；文字作为文件说明（上限 1024 字，超了自动改用 forward）
 #   mode = "forward" Telegram 原生转发，带「转发自」；文字原样保留，不受字数限制
 
 [[forward.file_rules]]

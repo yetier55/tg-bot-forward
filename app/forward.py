@@ -23,7 +23,7 @@ from .state import State
 log = logging.getLogger("forward")
 
 DEDUPE_WINDOW = 500
-CAPTION_LIMIT = 1024          # Telegram 单条消息文字上限（文件说明），超过就只发文件
+CAPTION_LIMIT = 1024          # 文件说明文字上限，copy 模式超过时自动改用 forward
 TEXT_LIMIT = 4096             # 纯文本消息上限，超过就不转
 SKIP_BLOCKS = {"PageBlockButtonRow", "PageBlockFooter"}   # 按钮行和页脚标签不要
 
@@ -238,8 +238,13 @@ class Forwarder:
             await call(lambda: self.client.send_message(target, att.text), what=what,
                        retry_max=self.cfg.retry_max, floodwait_cap=self.cfg.floodwait_cap)
             return
-        # 文字超过单条上限时只发文件，不带文字
-        caption = att.text if len(att.text) <= CAPTION_LIMIT else ""
+        # 文字超过 caption 上限时改用原生转发（forward），保留完整文字和来源
+        if len(att.text) > CAPTION_LIMIT:
+            log.info("[超长转forward] %s | %s | 文字 %d 字符，改用 forward 转发",
+                     rule.name, att.name, len(att.text))
+            await call(lambda: self.client.forward_messages(target, att.message), what=what,
+                       retry_max=self.cfg.retry_max, floodwait_cap=self.cfg.floodwait_cap)
+            return
         tmp_dir = self.cfg.data_dir / "tmp"
         tmp_dir.mkdir(parents=True, exist_ok=True)
         path = tmp_dir / att.name
@@ -247,7 +252,7 @@ class Forwarder:
             await call(lambda: self.client.download_media(att.media, file=str(path)),
                        what=f"下载 {att.name}", retry_max=self.cfg.retry_max,
                        floodwait_cap=self.cfg.floodwait_cap)
-            await call(lambda: self.client.send_file(target, str(path), caption=caption,
+            await call(lambda: self.client.send_file(target, str(path), caption=att.text,
                                                      force_document=True),
                        what=what, retry_max=self.cfg.retry_max,
                        floodwait_cap=self.cfg.floodwait_cap)
@@ -272,7 +277,7 @@ class Forwarder:
     async def _handle_attachment(self, rule, att: Attachment) -> str:
         """处理「规则 + 文件」这一对，返回 sent / skipped / failed。
 
-        copy 模式把文字塞进文件说明，超过单条上限时文件照转但不带文字，并发通知。
+        copy 模式把文字塞进文件说明，超过 caption 上限时自动改用 forward 原生转发，并发通知。
         forward 模式是原生转发，文字原样保留，没有这个限制。
         """
         key = dedupe_key(rule, att)
@@ -280,11 +285,11 @@ class Forwarder:
             log.info("[去重跳过] %s | %s", rule.name, att.name)
             return "skipped"
         if rule.mode == "copy" and len(att.text) > CAPTION_LIMIT:
-            log.warning("[文字超长] %s | %s | 文字 %d 字符，只转文件不带文字",
+            log.warning("[文字超长] %s | %s | 文字 %d 字符，自动改用 forward 转发",
                         rule.name, att.name, len(att.text))
             if self.notifier:
                 await self.notifier.send(
-                    f"⚠️ 文字超长（{len(att.text)} > {CAPTION_LIMIT}），已只转发文件、不带文字\n"
+                    f"ℹ️ 文字超长（{len(att.text)} > {CAPTION_LIMIT}），已自动改用 forward 转发（保留完整文字，带来源）\n"
                     f"规则: {rule.name}\n文件: {att.name}"
                 )
         return "sent" if await self._deliver(rule, att, key) else "failed"
